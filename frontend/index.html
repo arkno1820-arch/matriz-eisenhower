@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<title>Matriz de Eisenhower</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Pantalla de PIN -->
+<div id="pantalla-pin" class="pantalla-overlay">
+  <div class="tarjeta-pin">
+    <h1>Matriz de Eisenhower</h1>
+    <p>Ingresa tu PIN para continuar</p>
+    <input type="password" id="input-pin" inputmode="numeric" maxlength="12" placeholder="••••" autocomplete="off">
+    <button id="btn-entrar" class="btn btn-primario">Entrar</button>
+    <p id="error-pin" class="mensaje-error" hidden></p>
+  </div>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="encabezado">
+    <h1>Matriz de Eisenhower</h1>
+    <div class="acciones-encabezado">
+      <button id="btn-nueva-tarea" class="btn btn-primario">+ Nueva tarea</button>
+      <button id="btn-salir" class="btn btn-secundario" title="Cerrar sesión">Salir</button>
+    </div>
+  </header>
+
+  <section class="resumen">
+    <div class="resumen-cifras">
+      <div class="cifra"><span id="cifra-pendientes">0</span><label>pendientes</label></div>
+      <div class="cifra"><span id="cifra-hechas-semana">0</span><label>hechas esta semana</label></div>
+      <div class="cifra"><span id="cifra-vencidas">0</span><label>vencidas</label></div>
+    </div>
+    <canvas id="grafico-cuadrantes" width="220" height="140"></canvas>
+  </section>
+
+  <section class="filtros">
+    <input type="search" id="filtro-texto" placeholder="Buscar por título o etiqueta…">
+    <select id="filtro-estado">
+      <option value="todas">Todas</option>
+      <option value="pendiente" selected>Pendientes</option>
+      <option value="hecha">Hechas</option>
+    </select>
+  </section>
+
+  <main class="matriz" id="matriz">
+    <div class="cuadrante" data-cuadrante="hacer">
+      <h2>Hacer <span class="subtitulo">urgente + importante</span></h2>
+      <div class="lista-tareas" data-cuadrante="hacer"></div>
+    </div>
+    <div class="cuadrante" data-cuadrante="planificar">
+      <h2>Planificar <span class="subtitulo">importante, no urgente</span></h2>
+      <div class="lista-tareas" data-cuadrante="planificar"></div>
+    </div>
+    <div class="cuadrante" data-cuadrante="delegar">
+      <h2>Delegar <span class="subtitulo">urgente, no importante</span></h2>
+      <div class="lista-tareas" data-cuadrante="delegar"></div>
+    </div>
+    <div class="cuadrante" data-cuadrante="eliminar">
+      <h2>Eliminar <span class="subtitulo">ni urgente ni importante</span></h2>
+      <div class="lista-tareas" data-cuadrante="eliminar"></div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal crear/editar tarea -->
+<div id="modal-tarea" class="pantalla-overlay" hidden>
+  <div class="tarjeta-modal">
+    <h2 id="titulo-modal">Nueva tarea</h2>
+    <label>Título
+      <input type="text" id="campo-titulo" maxlength="120">
+    </label>
+    <label>Descripción
+      <textarea id="campo-descripcion" rows="3"></textarea>
+    </label>
+    <div class="fila-doble">
+      <label class="checkbox"><input type="checkbox" id="campo-urgente"> Urgente</label>
+      <label class="checkbox"><input type="checkbox" id="campo-importante"> Importante</label>
+    </div>
+    <div class="fila-doble">
+      <label>Fecha límite
+        <input type="date" id="campo-fecha-limite">
+      </label>
+      <label>Repetir
+        <select id="campo-recurrente">
+          <option value="">No repetir</option>
+          <option value="diario">Diario</option>
+          <option value="semanal">Semanal</option>
+          <option value="mensual">Mensual</option>
+        </select>
+      </label>
+    </div>
+    <label>Etiqueta
+      <input type="text" id="campo-etiqueta" maxlength="40" placeholder="ej: trabajo, estudio, casa">
+    </label>
+    <div class="acciones-modal">
+      <button id="btn-eliminar-tarea" class="btn btn-peligro" hidden>Eliminar</button>
+      <div class="acciones-modal-derecha">
+        <button id="btn-cancelar-modal" class="btn btn-secundario">Cancelar</button>
+        <button id="btn-guardar-tarea" class="btn btn-primario">Guardar</button>
+      </div>
+    </div>
+    <p id="error-modal" class="mensaje-error" hidden></p>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
