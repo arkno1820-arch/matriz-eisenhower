@@ -5,5 +5,5 @@
 // 2. Pega aquí la URL que te entrega Apps Script (termina en /exec).
 
 const CONFIG = {
-  API_URL: "https://script.google.com/macros/s/AKfycbzSEAanbQYn-CF_-tUd7G26QwLGU9eDxnVIK_-kOkupj-owfuKMojHdUNhUtsQcwCNu4g/exec",
+  API_URL: "https://script.google.com/macros/s/AKfycbwofnvk-8c4yu9hz5WwdruWfU7Bs88U08cAdzpNvG6jK6o02CaJzfIX3y-4U61jzu-RHg/exec",
 };
