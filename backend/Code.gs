@@ -27,9 +27,9 @@ const COL = {
 // Configuración inicial (ejecutar manualmente desde el editor)
 // ============================================================
 function configurarPin() {
-  const PIN = "CAMBIA_ESTE_PIN"; // <-- edita esto y luego ejecuta esta función una vez
-  if (PIN === "CAMBIA_ESTE_PIN") {
-    throw new Error("Edita la constante PIN en configurarPin() antes de ejecutar.");
+  const PIN = "CAMBIA_ESTE_PIN"; // <-- edita SOLO este valor y luego ejecuta esta función una vez
+  if (!/^[0-9A-Za-z]{4,20}$/.test(PIN)) {
+    throw new Error("El PIN debe tener entre 4 y 20 caracteres (letras y/o números).");
   }
   PropertiesService.getScriptProperties().setProperty("PIN_HASH", hashPin(PIN));
   Logger.log("PIN configurado correctamente.");
