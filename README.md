@@ -9,16 +9,16 @@ datos en Google Sheets. Es el mismo patrón que ya usas en control-de-azucar.
 
 ```
 eisenhower-app/
-├── frontend/         → esto se publica en GitHub Pages
-│   ├── index.html
-│   ├── styles.css
-│   ├── app.js
-│   └── config.js     → aquí pegas la URL del backend
+├── index.html, styles.css, app.js  → esto se publica en GitHub Pages
+├── config.js         → aquí va la URL del backend
 ├── backend/
 │   └── Code.gs        → esto se pega en Apps Script
 └── docs/
     └── DATA_MODEL.md  → modelo de datos y contrato de la API
 ```
+
+Los archivos del frontend están en la raíz del repo (no en una subcarpeta)
+para que GitHub Pages los pueda servir directo desde `/ (root)`.
 
 ## 1. Crear la Google Sheet + el backend
 
@@ -66,21 +66,17 @@ importante) vencidas o que vencen hoy, y te manda un correo con la lista.
 
 ## 4. Conectar el frontend con el backend
 
-1. Abre `frontend/config.js`.
+1. Abre `config.js` (está en la raíz del repo).
 2. Reemplaza `"PEGA_AQUI_LA_URL_DE_TU_WEB_APP"` con la URL `/exec` que
    copiaste en el paso 2.5.
 
 ## 5. Publicar el frontend en GitHub Pages
 
-1. Crea un repo nuevo en GitHub (puede ser privado o público — el PIN
-   protege el acceso a tus datos, no al código).
-2. Sube el contenido de la carpeta `frontend/` (index.html, styles.css,
-   app.js, config.js) a la raíz del repo, o a una carpeta `docs/` si
-   prefieres mantener el resto del proyecto (Code.gs, docs) fuera de lo que
-   se publica.
-3. En el repo: **Settings → Pages → Source**, elige la rama y la carpeta
-   donde están esos archivos (`/ (root)` o `/docs`).
-4. GitHub te da una URL tipo `https://tu-usuario.github.io/tu-repo/`. Ábrela,
+1. Sube todo el contenido de esta carpeta a un repo en GitHub (puede ser
+   privado o público — el PIN protege el acceso a tus datos, no al código).
+2. En el repo: **Settings → Pages → Source**, elige la rama `main` y la
+   carpeta `/ (root)`.
+3. GitHub te da una URL tipo `https://tu-usuario.github.io/tu-repo/`. Ábrela,
    ingresa el PIN que configuraste, y ya deberías ver la matriz vacía lista
    para usar.
 
@@ -88,7 +84,7 @@ Comandos de referencia, desde la carpeta `eisenhower-app`:
 
 ```bash
 git init
-git add frontend backend docs README.md
+git add .
 git commit -m "Primera versión de la matriz de Eisenhower"
 git branch -M main
 git remote add origin https://github.com/TU-USUARIO/TU-REPO.git
