@@ -27,7 +27,7 @@ const COL = {
 // Configuración inicial (ejecutar manualmente desde el editor)
 // ============================================================
 function configurarPin() {
-  const PIN = "CAMBIA_ESTE_PIN"; // <-- edita SOLO este valor y luego ejecuta esta función una vez
+  const PIN = "1980"; // <-- edita SOLO este valor y luego ejecuta esta función una vez
   if (!/^[0-9A-Za-z]{4,20}$/.test(PIN)) {
     throw new Error("El PIN debe tener entre 4 y 20 caracteres (letras y/o números).");
   }
@@ -36,7 +36,7 @@ function configurarPin() {
 }
 
 function configurarCorreoDestino() {
-  const CORREO = "tu-correo@gmail.com"; // <-- edita esto y luego ejecuta esta función una vez
+  const CORREO = "arkno1820@gmail.com"; // <-- edita esto y luego ejecuta esta función una vez
   PropertiesService.getScriptProperties().setProperty("EMAIL_NOTIFICACIONES", CORREO);
   Logger.log("Correo de notificaciones configurado: " + CORREO);
 }
