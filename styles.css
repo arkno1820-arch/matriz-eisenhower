@@ -19,6 +19,11 @@
 
 * { box-sizing: border-box; }
 
+/* [hidden] debe ganarle a cualquier "display" declarado por clase (como
+   .pantalla-overlay más abajo) -- si no, un elemento con hidden pero con una
+   clase que fuerza display:flex igual se ve en pantalla. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   padding: 0;
