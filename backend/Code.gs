@@ -1,14 +1,17 @@
 /**
- * Backend de la Matriz de Eisenhower.
+ * Backend de la Matriz de Eisenhower + tickets para ayudantes.
  * Se pega en el editor de Apps Script de una Google Sheet (Extensiones > Apps Script)
  * y se publica como Web App (ver README.md para los pasos exactos).
  *
  * Antes de usar la app:
- *   1. Ejecuta configurarPin() una vez (edita el PIN adentro primero).
+ *   1. Ejecuta configurarPin() una vez (edita el PIN adentro primero) — este es
+ *      TU PIN, el de dueño.
  *   2. (Opcional) Ejecuta configurarCorreoDestino() para elegir a qué correo
- *      llegan los recordatorios. Si no lo haces, se usa tu propio correo.
+ *      llegan los recordatorios y los avisos de tickets cerrados.
  *   3. Crea un trigger de tiempo para enviarRecordatorios() (Triggers > Add Trigger,
  *      cada hora por ejemplo) si quieres recordatorios por correo.
+ *   4. Para agregar ayudantes: abre la hoja "Ayudantes" (se crea sola la primera
+ *      vez que uses la app) y agrega una fila por persona: nombre, PIN, activo=TRUE.
  */
 
 const NOMBRE_HOJA = "Tareas";
@@ -16,12 +19,22 @@ const ENCABEZADOS = [
   "id", "titulo", "descripcion", "urgente", "importante", "cuadrante",
   "fecha_limite", "estado", "recurrente", "etiqueta", "orden",
   "fecha_creacion", "fecha_completada", "recordatorio_enviado",
+  "asignado_a", "resultado_delegacion", "motivo_no_completada", "fecha_cierre",
 ];
 const COL = {
   id: 1, titulo: 2, descripcion: 3, urgente: 4, importante: 5, cuadrante: 6,
   fecha_limite: 7, estado: 8, recurrente: 9, etiqueta: 10, orden: 11,
   fecha_creacion: 12, fecha_completada: 13, recordatorio_enviado: 14,
+  asignado_a: 15, resultado_delegacion: 16, motivo_no_completada: 17, fecha_cierre: 18,
 };
+
+const NOMBRE_HOJA_AYUDANTES = "Ayudantes";
+const ENCABEZADOS_AYUDANTES = ["nombre", "pin", "activo", "fecha_creacion"];
+const COL_AYUDANTES = { nombre: 1, pin: 2, activo: 3, fecha_creacion: 4 };
+
+const NOMBRE_HOJA_COMENTARIOS = "Comentarios";
+const ENCABEZADOS_COMENTARIOS = ["id", "tarea_id", "autor", "texto", "fecha_creacion"];
+const COL_COMENTARIOS = { id: 1, tarea_id: 2, autor: 3, texto: 4, fecha_creacion: 5 };
 
 // ============================================================
 // Configuración inicial (ejecutar manualmente desde el editor)
@@ -53,26 +66,46 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
     const accion = body.accion;
-    verificarPin(body.pin);
+    const usuario = identificarUsuario(body.pin);
 
     switch (accion) {
       case "verificar_pin":
-        respuesta = { ok: true };
+        respuesta = { ok: true, rol: usuario.rol, nombre: usuario.nombre || null };
         break;
       case "listar":
+        requiereDueno(usuario);
         respuesta = accionListar();
         break;
       case "crear":
+        requiereDueno(usuario);
         respuesta = accionCrear(body.tarea);
         break;
       case "actualizar":
+        requiereDueno(usuario);
         respuesta = accionActualizar(body.id, body.cambios);
         break;
       case "completar":
+        requiereDueno(usuario);
         respuesta = accionCompletar(body.id);
         break;
       case "eliminar":
+        requiereDueno(usuario);
         respuesta = accionEliminar(body.id);
+        break;
+      case "listar_ayudantes":
+        requiereDueno(usuario);
+        respuesta = accionListarAyudantes();
+        break;
+      case "listar_asignadas":
+        requiereAyudante(usuario);
+        respuesta = accionListarAsignadas(usuario.nombre);
+        break;
+      case "cerrar_ticket":
+        requiereAyudante(usuario);
+        respuesta = accionCerrarTicket(usuario, body.id, body.resultado, body.motivo);
+        break;
+      case "agregar_comentario":
+        respuesta = accionAgregarComentario(usuario, body.tarea_id, body.texto);
         break;
       default:
         throw new Error("Acción desconocida: " + accion);
@@ -88,26 +121,48 @@ function responderJson(obj) {
 }
 
 // ============================================================
-// Autenticación por PIN
+// Autenticación por PIN y roles
 // ============================================================
 function hashPin(pin) {
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(pin), Utilities.Charset.UTF_8);
   return bytes.map((b) => ((b < 0 ? b + 256 : b).toString(16).padStart(2, "0"))).join("");
 }
 
-function verificarPin(pin) {
+// Devuelve { rol: "dueño" } o { rol: "ayudante", nombre } según el PIN recibido.
+// Lanza error "PIN incorrecto" si no coincide con nada.
+function identificarUsuario(pin) {
+  if (!pin) throw new Error("PIN incorrecto");
+
   const hashGuardado = PropertiesService.getScriptProperties().getProperty("PIN_HASH");
   if (!hashGuardado) {
     throw new Error("El PIN no está configurado en el servidor. Ejecuta configurarPin() en el editor de Apps Script.");
   }
-  if (!pin || hashPin(pin) !== hashGuardado) {
-    throw new Error("PIN incorrecto");
+  if (hashPin(pin) === hashGuardado) {
+    return { rol: "dueño" };
   }
-  return true;
+
+  const ayudante = buscarAyudantePorPin(pin);
+  if (ayudante) {
+    return { rol: "ayudante", nombre: ayudante.nombre };
+  }
+
+  throw new Error("PIN incorrecto");
+}
+
+function requiereDueno(usuario) {
+  if (usuario.rol !== "dueño") throw new Error("No autorizado");
+}
+
+function requiereAyudante(usuario) {
+  if (usuario.rol !== "ayudante") throw new Error("No autorizado");
+}
+
+function normalizarNombre(s) {
+  return String(s || "").trim().toLowerCase();
 }
 
 // ============================================================
-// Hoja de cálculo
+// Hoja "Tareas"
 // ============================================================
 function obtenerHoja() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -119,6 +174,7 @@ function obtenerHoja() {
     // Evita que Sheets convierta las fechas en formato ISO a números de serie.
     hoja.getRange("G2:G").setNumberFormat("@");
     hoja.getRange("L2:M").setNumberFormat("@");
+    hoja.getRange("R2:R").setNumberFormat("@");
   }
   return hoja;
 }
@@ -146,6 +202,10 @@ function filaATarea(fila) {
     fecha_creacion: comoTexto(fila[COL.fecha_creacion - 1]),
     fecha_completada: comoTexto(fila[COL.fecha_completada - 1]),
     recordatorio_enviado: !!fila[COL.recordatorio_enviado - 1],
+    asignado_a: fila[COL.asignado_a - 1] || "",
+    resultado_delegacion: fila[COL.resultado_delegacion - 1] || "",
+    motivo_no_completada: fila[COL.motivo_no_completada - 1] || "",
+    fecha_cierre: comoTexto(fila[COL.fecha_cierre - 1]),
   };
 }
 
@@ -165,6 +225,10 @@ function tareaAFila(t) {
     t.fecha_creacion,
     t.fecha_completada || "",
     !!t.recordatorio_enviado,
+    t.asignado_a || "",
+    t.resultado_delegacion || "",
+    t.motivo_no_completada || "",
+    t.fecha_cierre || "",
   ];
 }
 
@@ -190,14 +254,144 @@ function nowISO() {
 }
 
 // ============================================================
-// Acciones
+// Hoja "Ayudantes"
+// ============================================================
+function obtenerHojaAyudantes() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let hoja = ss.getSheetByName(NOMBRE_HOJA_AYUDANTES);
+  if (!hoja) {
+    hoja = ss.insertSheet(NOMBRE_HOJA_AYUDANTES);
+    hoja.appendRow(ENCABEZADOS_AYUDANTES);
+    hoja.setFrozenRows(1);
+    // El PIN se guarda como texto para no perder ceros a la izquierda.
+    hoja.getRange("B2:B").setNumberFormat("@");
+  }
+  return hoja;
+}
+
+function buscarAyudantePorPin(pin) {
+  const hoja = obtenerHojaAyudantes();
+  const datos = hoja.getDataRange().getValues();
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    const nombre = comoTexto(fila[COL_AYUDANTES.nombre - 1]);
+    const pinFila = comoTexto(fila[COL_AYUDANTES.pin - 1]);
+    const activo = !!fila[COL_AYUDANTES.activo - 1];
+    if (nombre && activo && pinFila && pinFila === String(pin)) {
+      return { nombre };
+    }
+  }
+  return null;
+}
+
+function accionListarAyudantes() {
+  const hoja = obtenerHojaAyudantes();
+  const datos = hoja.getDataRange().getValues();
+  const ayudantes = [];
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    const nombre = comoTexto(fila[COL_AYUDANTES.nombre - 1]);
+    const activo = !!fila[COL_AYUDANTES.activo - 1];
+    if (nombre && activo) ayudantes.push({ nombre });
+  }
+  return { ok: true, ayudantes };
+}
+
+// ============================================================
+// Hoja "Comentarios"
+// ============================================================
+function obtenerHojaComentarios() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let hoja = ss.getSheetByName(NOMBRE_HOJA_COMENTARIOS);
+  if (!hoja) {
+    hoja = ss.insertSheet(NOMBRE_HOJA_COMENTARIOS);
+    hoja.appendRow(ENCABEZADOS_COMENTARIOS);
+    hoja.setFrozenRows(1);
+    hoja.getRange("E2:E").setNumberFormat("@");
+  }
+  return hoja;
+}
+
+function filaAComentario(fila) {
+  return {
+    id: fila[COL_COMENTARIOS.id - 1],
+    tarea_id: fila[COL_COMENTARIOS.tarea_id - 1],
+    autor: fila[COL_COMENTARIOS.autor - 1],
+    texto: fila[COL_COMENTARIOS.texto - 1],
+    fecha_creacion: comoTexto(fila[COL_COMENTARIOS.fecha_creacion - 1]),
+  };
+}
+
+function comentarioAFila(c) {
+  return [c.id, c.tarea_id, c.autor, c.texto, c.fecha_creacion];
+}
+
+// Mapa tarea_id -> [comentarios], ordenados por fecha, para embeber en las tareas.
+function obtenerComentariosPorTareaId() {
+  const hoja = obtenerHojaComentarios();
+  const datos = hoja.getDataRange().getValues();
+  const mapa = {};
+  for (let i = 1; i < datos.length; i++) {
+    if (!datos[i][0]) continue;
+    const c = filaAComentario(datos[i]);
+    if (!c.tarea_id) continue;
+    if (!mapa[c.tarea_id]) mapa[c.tarea_id] = [];
+    mapa[c.tarea_id].push(c);
+  }
+  Object.keys(mapa).forEach((tareaId) => {
+    mapa[tareaId].sort((a, b) => (a.fecha_creacion < b.fecha_creacion ? -1 : 1));
+  });
+  return mapa;
+}
+
+function accionAgregarComentario(usuario, tareaId, texto) {
+  if (!tareaId) throw new Error("Falta tarea_id");
+  const textoLimpio = String(texto || "").trim();
+  if (!textoLimpio) throw new Error("El comentario no puede estar vacío");
+
+  const hojaTareas = obtenerHoja();
+  const encontrada = buscarFilaPorId(hojaTareas, tareaId);
+  if (!encontrada) throw new Error("Tarea no encontrada");
+
+  if (usuario.rol === "ayudante") {
+    const tarea = filaATarea(encontrada.valores);
+    if (normalizarNombre(tarea.asignado_a) !== normalizarNombre(usuario.nombre)) {
+      throw new Error("No autorizado");
+    }
+  }
+
+  const comentario = {
+    id: Utilities.getUuid(),
+    tarea_id: tareaId,
+    autor: usuario.rol === "dueño" ? "Tú" : usuario.nombre,
+    texto: textoLimpio.slice(0, 1000),
+    fecha_creacion: nowISO(),
+  };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const hoja = obtenerHojaComentarios();
+    hoja.appendRow(comentarioAFila(comentario));
+    return { ok: true, comentario };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ============================================================
+// Acciones sobre tareas (dueño)
 // ============================================================
 function accionListar() {
   const hoja = obtenerHoja();
   const datos = hoja.getDataRange().getValues();
+  const comentariosPorTarea = obtenerComentariosPorTareaId();
   const tareas = [];
   for (let i = 1; i < datos.length; i++) {
-    if (datos[i][0]) tareas.push(filaATarea(datos[i]));
+    if (!datos[i][0]) continue;
+    const tarea = filaATarea(datos[i]);
+    tarea.comentarios = comentariosPorTarea[tarea.id] || [];
+    tareas.push(tarea);
   }
   return { ok: true, tareas };
 }
@@ -227,6 +421,10 @@ function accionCrear(tareaEntrada) {
       fecha_creacion: nowISO(),
       fecha_completada: "",
       recordatorio_enviado: false,
+      asignado_a: tareaEntrada.asignado_a || "",
+      resultado_delegacion: "",
+      motivo_no_completada: "",
+      fecha_cierre: "",
     };
     hoja.appendRow(tareaAFila(tarea));
     return { ok: true, tarea };
@@ -293,6 +491,78 @@ function accionEliminar(id) {
 }
 
 // ============================================================
+// Acciones sobre tickets (ayudante)
+// ============================================================
+function accionListarAsignadas(nombreAyudante) {
+  const hoja = obtenerHoja();
+  const datos = hoja.getDataRange().getValues();
+  const comentariosPorTarea = obtenerComentariosPorTareaId();
+  const tareas = [];
+  for (let i = 1; i < datos.length; i++) {
+    if (!datos[i][0]) continue;
+    const tarea = filaATarea(datos[i]);
+    if (normalizarNombre(tarea.asignado_a) !== normalizarNombre(nombreAyudante)) continue;
+    tarea.comentarios = comentariosPorTarea[tarea.id] || [];
+    tareas.push(tarea);
+  }
+  return { ok: true, tareas };
+}
+
+function accionCerrarTicket(usuario, id, resultado, motivo) {
+  if (!id) throw new Error("Falta el id");
+  if (resultado !== "completada" && resultado !== "no_completada") {
+    throw new Error("Resultado inválido");
+  }
+  const motivoLimpio = String(motivo || "").trim();
+  if (resultado === "no_completada" && !motivoLimpio) {
+    throw new Error("Debes indicar el motivo si no se pudo completar");
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const hoja = obtenerHoja();
+    const encontrada = buscarFilaPorId(hoja, id);
+    if (!encontrada) throw new Error("Tarea no encontrada");
+    const tarea = filaATarea(encontrada.valores);
+    if (normalizarNombre(tarea.asignado_a) !== normalizarNombre(usuario.nombre)) {
+      throw new Error("Esta tarea no está asignada a ti");
+    }
+
+    tarea.estado = "hecha";
+    tarea.resultado_delegacion = resultado;
+    tarea.motivo_no_completada = resultado === "no_completada" ? motivoLimpio.slice(0, 500) : "";
+    tarea.fecha_cierre = nowISO();
+    tarea.fecha_completada = tarea.fecha_completada || tarea.fecha_cierre;
+
+    hoja.getRange(encontrada.numeroFila, 1, 1, ENCABEZADOS.length).setValues([tareaAFila(tarea)]);
+    notificarCierreTicket(tarea, usuario.nombre);
+    return { ok: true, tarea };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function notificarCierreTicket(tarea, nombreAyudante) {
+  const destino = PropertiesService.getScriptProperties().getProperty("EMAIL_NOTIFICACIONES")
+    || Session.getEffectiveUser().getEmail();
+  const completada = tarea.resultado_delegacion === "completada";
+  let cuerpo = nombreAyudante + " cerró el ticket \"" + tarea.titulo + "\" como: "
+    + (completada ? "COMPLETADA" : "NO SE PUDO COMPLETAR") + ".";
+  if (!completada) {
+    cuerpo += "\n\nMotivo: " + tarea.motivo_no_completada;
+  }
+  if (tarea.descripcion) {
+    cuerpo += "\n\nDescripción original: " + tarea.descripcion;
+  }
+  MailApp.sendEmail({
+    to: destino,
+    subject: (completada ? "✅ " : "⚠️ ") + "Ticket cerrado: " + tarea.titulo,
+    body: cuerpo,
+  });
+}
+
+// ============================================================
 // Tareas recurrentes
 // ============================================================
 function calcularSiguienteFecha(fechaBase, recurrente) {
@@ -319,6 +589,10 @@ function crearSiguienteRecurrencia(hoja, original) {
     fecha_creacion: nowISO(),
     fecha_completada: "",
     recordatorio_enviado: false,
+    asignado_a: original.asignado_a || "",
+    resultado_delegacion: "",
+    motivo_no_completada: "",
+    fecha_cierre: "",
   };
   hoja.appendRow(tareaAFila(nueva));
   return nueva;

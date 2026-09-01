@@ -96,6 +96,23 @@
     <label>Etiqueta
       <input type="text" id="campo-etiqueta" maxlength="40" placeholder="ej: trabajo, estudio, casa">
     </label>
+    <label>Asignar a
+      <select id="campo-asignado-a">
+        <option value="">Sin asignar</option>
+      </select>
+    </label>
+
+    <div id="estado-delegacion" class="estado-delegacion" hidden></div>
+
+    <div id="seccion-comentarios" class="seccion-comentarios" hidden>
+      <h3>Comentarios</h3>
+      <div id="lista-comentarios" class="lista-comentarios"></div>
+      <div class="agregar-comentario">
+        <textarea id="campo-nuevo-comentario" rows="2" placeholder="Escribe un comentario…"></textarea>
+        <button id="btn-enviar-comentario" class="btn btn-secundario">Enviar</button>
+      </div>
+    </div>
+
     <div class="acciones-modal">
       <button id="btn-eliminar-tarea" class="btn btn-peligro" hidden>Eliminar</button>
       <div class="acciones-modal-derecha">
@@ -104,6 +121,69 @@
       </div>
     </div>
     <p id="error-modal" class="mensaje-error" hidden></p>
+  </div>
+</div>
+
+<!-- Vista de ayudante: lista de tickets asignados -->
+<div id="app-ayudante" class="app" hidden>
+  <header class="encabezado">
+    <h1>Mis tareas <span id="nombre-ayudante" class="subtitulo-nombre"></span></h1>
+    <div class="acciones-encabezado">
+      <button id="btn-salir-ayudante" class="btn btn-secundario" title="Cerrar sesión">Salir</button>
+    </div>
+  </header>
+
+  <section class="filtros">
+    <select id="filtro-estado-ayudante">
+      <option value="pendiente" selected>Pendientes</option>
+      <option value="hecha">Cerradas</option>
+      <option value="todas">Todas</option>
+    </select>
+  </section>
+
+  <main id="lista-tickets-ayudante" class="lista-tickets"></main>
+</div>
+
+<!-- Modal de detalle de ticket (ayudante) -->
+<div id="modal-ticket" class="pantalla-overlay" hidden>
+  <div class="tarjeta-modal">
+    <h2 id="titulo-ticket"></h2>
+    <p id="descripcion-ticket" class="descripcion-ticket"></p>
+    <div class="tarjeta-meta" id="meta-ticket"></div>
+
+    <div id="resultado-ticket" class="estado-delegacion" hidden></div>
+
+    <div id="acciones-cierre-ticket" class="acciones-cierre-ticket">
+      <div class="fila-doble">
+        <button id="btn-ticket-completada" class="btn btn-primario">✅ Completada</button>
+        <button id="btn-ticket-no-completada" class="btn btn-peligro">⚠️ No se pudo completar</button>
+      </div>
+      <div id="bloque-motivo" class="bloque-motivo" hidden>
+        <label>Motivo (obligatorio)
+          <textarea id="campo-motivo-cierre" rows="2"></textarea>
+        </label>
+        <div class="acciones-modal-derecha">
+          <button id="btn-cancelar-motivo" class="btn btn-secundario">Cancelar</button>
+          <button id="btn-confirmar-no-completada" class="btn btn-peligro">Confirmar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="seccion-comentarios">
+      <h3>Comentarios</h3>
+      <div id="lista-comentarios-ticket" class="lista-comentarios"></div>
+      <div class="agregar-comentario">
+        <textarea id="campo-nuevo-comentario-ticket" rows="2" placeholder="Escribe un comentario…"></textarea>
+        <button id="btn-enviar-comentario-ticket" class="btn btn-secundario">Enviar</button>
+      </div>
+    </div>
+
+    <p id="error-ticket" class="mensaje-error" hidden></p>
+    <div class="acciones-modal">
+      <div class="acciones-modal-derecha">
+        <button id="btn-cerrar-modal-ticket" class="btn btn-secundario">Cerrar</button>
+      </div>
+    </div>
   </div>
 </div>
 

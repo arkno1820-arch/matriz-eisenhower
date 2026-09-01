@@ -20,7 +20,7 @@
 * { box-sizing: border-box; }
 
 /* [hidden] debe ganarle a cualquier "display" declarado por clase (como
-   .pantalla-overlay más abajo) -- si no, un elemento con hidden pero con una
+   .pantalla-overlay más abajo) — si no, un elemento con hidden pero con una
    clase que fuerza display:flex igual se ve en pantalla. */
 [hidden] { display: none !important; }
 
@@ -338,6 +338,128 @@ input, textarea, select, button {
   color: var(--color-peligro);
   font-size: 0.85rem;
   margin-top: 8px;
+}
+
+.subtitulo-nombre {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--color-texto-suave);
+}
+
+.lista-tickets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tarjeta-tarea.ticket {
+  cursor: pointer;
+}
+
+.badge-resultado {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-weight: 600;
+}
+.badge-resultado.completada {
+  background: #e2f5e6;
+  color: #1f8a3b;
+}
+.badge-resultado.no-completada {
+  background: #fdecec;
+  color: var(--color-peligro);
+}
+
+.descripcion-ticket {
+  color: var(--color-texto-suave);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.estado-delegacion {
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  font-size: 0.85rem;
+}
+.estado-delegacion.completada {
+  background: #e2f5e6;
+  color: #1f8a3b;
+}
+.estado-delegacion.no-completada {
+  background: #fdecec;
+  color: var(--color-peligro);
+}
+
+.acciones-cierre-ticket {
+  margin: 12px 0;
+}
+
+.bloque-motivo {
+  margin-top: 10px;
+}
+.bloque-motivo textarea {
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-borde);
+}
+
+.seccion-comentarios {
+  margin-top: 16px;
+  border-top: 1px solid var(--color-borde);
+  padding-top: 12px;
+}
+.seccion-comentarios h3 {
+  font-size: 0.9rem;
+  margin: 0 0 8px 0;
+}
+
+.lista-comentarios {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+.sin-comentarios {
+  color: var(--color-texto-suave);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.comentario {
+  background: var(--color-fondo);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.comentario-cabecera {
+  font-size: 0.75rem;
+  color: var(--color-texto-suave);
+  margin-bottom: 2px;
+}
+.comentario-texto {
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agregar-comentario {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agregar-comentario textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-borde);
+}
+.agregar-comentario button {
+  align-self: flex-end;
 }
 
 .toast {

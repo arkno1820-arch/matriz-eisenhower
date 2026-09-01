@@ -7,6 +7,12 @@ let TAREAS = [];
 let TAREA_EDITANDO = null; // id de la tarea en edición, o null si es nueva
 let GRAFICO = null;
 
+let ROL = null; // "dueño" | "ayudante"
+let NOMBRE_USUARIO = null; // solo si ROL === "ayudante"
+let AYUDANTES = []; // [{nombre}], solo se usa en la vista de dueño
+let TICKETS = []; // tareas asignadas, solo se usa en la vista de ayudante
+let TICKET_ACTUAL = null; // id del ticket abierto en el modal de ayudante
+
 const PIN_KEY = "eisenhower_pin";
 const CUADRANTES = ["hacer", "planificar", "delegar", "eliminar"];
 const ETIQUETAS_CUADRANTE = {
@@ -33,6 +39,15 @@ function formatearFecha(iso) {
   if (!iso) return "";
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
+}
+
+function formatearFechaHora(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString("es-CL", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  });
 }
 
 function estaVencida(tarea) {
@@ -80,8 +95,10 @@ async function intentarEntrar() {
   if (!pin) return;
   localStorage.setItem(PIN_KEY, pin);
   try {
-    await llamarApi("verificar_pin");
-    await iniciarApp();
+    const data = await llamarApi("verificar_pin");
+    ROL = data.rol;
+    NOMBRE_USUARIO = data.nombre || null;
+    await iniciarSegunRol();
   } catch (err) {
     localStorage.removeItem(PIN_KEY);
     errorEl.textContent = "PIN incorrecto o no se pudo conectar con el servidor.";
@@ -89,10 +106,17 @@ async function intentarEntrar() {
   }
 }
 
-async function iniciarApp() {
+async function iniciarSegunRol() {
   document.getElementById("pantalla-pin").hidden = true;
-  document.getElementById("app").hidden = false;
-  await cargarTareas();
+  if (ROL === "ayudante") {
+    document.getElementById("nombre-ayudante").textContent = NOMBRE_USUARIO ? "— " + NOMBRE_USUARIO : "";
+    document.getElementById("app-ayudante").hidden = false;
+    await cargarTicketsAyudante();
+  } else {
+    document.getElementById("app").hidden = false;
+    await cargarAyudantes();
+    await cargarTareas();
+  }
 }
 
 function salir() {
@@ -111,6 +135,35 @@ async function cargarTareas() {
   } catch (err) {
     mostrarToast("No se pudo cargar: " + err.message);
   }
+}
+
+async function cargarAyudantes() {
+  try {
+    const data = await llamarApi("listar_ayudantes");
+    AYUDANTES = data.ayudantes || [];
+    renderOpcionesAyudantes();
+  } catch (err) {
+    // No es crítico para poder seguir usando la matriz: solo se pierde el
+    // selector "Asignar a" hasta que se pueda recargar.
+  }
+}
+
+function renderOpcionesAyudantes() {
+  const select = document.getElementById("campo-asignado-a");
+  if (!select) return;
+  const actual = select.value;
+  select.innerHTML = "";
+  const optVacia = document.createElement("option");
+  optVacia.value = "";
+  optVacia.textContent = "Sin asignar";
+  select.appendChild(optVacia);
+  AYUDANTES.forEach((a) => {
+    const opt = document.createElement("option");
+    opt.value = a.nombre;
+    opt.textContent = a.nombre;
+    select.appendChild(opt);
+  });
+  select.value = actual;
 }
 
 function tareasFiltradas() {
@@ -184,6 +237,17 @@ function crearTarjetaDom(tarea) {
     const span = document.createElement("span");
     span.className = "etiqueta-chip";
     span.textContent = tarea.etiqueta;
+    meta.appendChild(span);
+  }
+  if (tarea.asignado_a) {
+    const span = document.createElement("span");
+    span.textContent = "👤 " + tarea.asignado_a;
+    meta.appendChild(span);
+  }
+  if (tarea.resultado_delegacion) {
+    const span = document.createElement("span");
+    span.className = "badge-resultado " + (tarea.resultado_delegacion === "completada" ? "completada" : "no-completada");
+    span.textContent = tarea.resultado_delegacion === "completada" ? "✅ Completada" : "⚠️ No completada";
     meta.appendChild(span);
   }
   div.appendChild(meta);
@@ -283,6 +347,69 @@ async function moverACuadrante(id, cuadranteNuevo) {
 }
 
 // ============================================================
+// Estado de delegación y comentarios (compartido dueño/ayudante)
+// ============================================================
+function renderEstadoDelegacionEl(el, tarea) {
+  if (!tarea.resultado_delegacion) {
+    el.hidden = true;
+    return;
+  }
+  const completada = tarea.resultado_delegacion === "completada";
+  let texto = (tarea.asignado_a ? tarea.asignado_a + ": " : "") +
+    (completada ? "✅ Completada" : "⚠️ No se pudo completar");
+  if (!completada && tarea.motivo_no_completada) {
+    texto += " — " + tarea.motivo_no_completada;
+  }
+  if (tarea.fecha_cierre) {
+    texto += " (" + formatearFechaHora(tarea.fecha_cierre) + ")";
+  }
+  el.textContent = texto;
+  el.className = "estado-delegacion " + (completada ? "completada" : "no-completada");
+  el.hidden = false;
+}
+
+function renderComentarios(contenedor, comentarios) {
+  contenedor.innerHTML = "";
+  if (!comentarios || comentarios.length === 0) {
+    const vacio = document.createElement("p");
+    vacio.className = "sin-comentarios";
+    vacio.textContent = "Sin comentarios todavía.";
+    contenedor.appendChild(vacio);
+    return;
+  }
+  comentarios.forEach((c) => {
+    const div = document.createElement("div");
+    div.className = "comentario";
+    const cabecera = document.createElement("div");
+    cabecera.className = "comentario-cabecera";
+    cabecera.textContent = c.autor + " · " + formatearFechaHora(c.fecha_creacion);
+    const texto = document.createElement("div");
+    texto.className = "comentario-texto";
+    texto.textContent = c.texto;
+    div.appendChild(cabecera);
+    div.appendChild(texto);
+    contenedor.appendChild(div);
+  });
+}
+
+async function enviarComentarioDueno() {
+  if (!TAREA_EDITANDO) return;
+  const textarea = document.getElementById("campo-nuevo-comentario");
+  const texto = textarea.value.trim();
+  if (!texto) return;
+  try {
+    await llamarApi("agregar_comentario", { tarea_id: TAREA_EDITANDO, texto });
+    textarea.value = "";
+    await cargarTareas();
+    const tarea = TAREAS.find((t) => t.id === TAREA_EDITANDO);
+    if (tarea) renderComentarios(document.getElementById("lista-comentarios"), tarea.comentarios || []);
+    mostrarToast("Comentario agregado");
+  } catch (err) {
+    mostrarToast("No se pudo comentar: " + err.message);
+  }
+}
+
+// ============================================================
 // Modal crear/editar
 // ============================================================
 function abrirModalNueva() {
@@ -295,8 +422,11 @@ function abrirModalNueva() {
   document.getElementById("campo-fecha-limite").value = "";
   document.getElementById("campo-recurrente").value = "";
   document.getElementById("campo-etiqueta").value = "";
+  document.getElementById("campo-asignado-a").value = "";
   document.getElementById("btn-eliminar-tarea").hidden = true;
   document.getElementById("error-modal").hidden = true;
+  document.getElementById("estado-delegacion").hidden = true;
+  document.getElementById("seccion-comentarios").hidden = true;
   document.getElementById("modal-tarea").hidden = false;
   document.getElementById("campo-titulo").focus();
 }
@@ -311,8 +441,14 @@ function abrirModalEdicion(tarea) {
   document.getElementById("campo-fecha-limite").value = tarea.fecha_limite || "";
   document.getElementById("campo-recurrente").value = tarea.recurrente || "";
   document.getElementById("campo-etiqueta").value = tarea.etiqueta || "";
+  document.getElementById("campo-asignado-a").value = tarea.asignado_a || "";
   document.getElementById("btn-eliminar-tarea").hidden = false;
   document.getElementById("error-modal").hidden = true;
+
+  renderEstadoDelegacionEl(document.getElementById("estado-delegacion"), tarea);
+  renderComentarios(document.getElementById("lista-comentarios"), tarea.comentarios || []);
+  document.getElementById("seccion-comentarios").hidden = false;
+
   document.getElementById("modal-tarea").hidden = false;
 }
 
@@ -338,6 +474,7 @@ async function guardarTarea() {
     fecha_limite: document.getElementById("campo-fecha-limite").value,
     recurrente: document.getElementById("campo-recurrente").value,
     etiqueta: document.getElementById("campo-etiqueta").value.trim(),
+    asignado_a: document.getElementById("campo-asignado-a").value,
   };
 
   try {
@@ -365,6 +502,179 @@ async function eliminarTareaActual() {
     mostrarToast("Tarea eliminada");
   } catch (err) {
     mostrarToast("No se pudo eliminar: " + err.message);
+  }
+}
+
+// ============================================================
+// Vista de ayudante: lista de tickets asignados
+// ============================================================
+async function cargarTicketsAyudante() {
+  try {
+    const data = await llamarApi("listar_asignadas");
+    TICKETS = data.tareas || [];
+    renderTicketsAyudante();
+  } catch (err) {
+    mostrarToast("No se pudo cargar: " + err.message);
+  }
+}
+
+function ticketsFiltrados() {
+  const estado = document.getElementById("filtro-estado-ayudante").value;
+  return TICKETS.filter((t) => estado === "todas" || t.estado === estado);
+}
+
+function renderTicketsAyudante() {
+  const contenedor = document.getElementById("lista-tickets-ayudante");
+  contenedor.innerHTML = "";
+  const filtrados = ticketsFiltrados()
+    .slice()
+    .sort((a, b) => (b.fecha_creacion || "").localeCompare(a.fecha_creacion || ""));
+
+  if (filtrados.length === 0) {
+    const vacio = document.createElement("p");
+    vacio.className = "sin-comentarios";
+    vacio.textContent = "No hay tareas para mostrar.";
+    contenedor.appendChild(vacio);
+    return;
+  }
+  filtrados.forEach((t) => contenedor.appendChild(crearTicketDom(t)));
+}
+
+function crearTicketDom(tarea) {
+  const div = document.createElement("div");
+  div.className = "tarjeta-tarea ticket" + (tarea.estado === "hecha" ? " hecha" : "");
+  div.dataset.id = tarea.id;
+
+  const titulo = document.createElement("div");
+  titulo.className = "tarjeta-titulo";
+  titulo.textContent = tarea.titulo;
+  div.appendChild(titulo);
+
+  const meta = document.createElement("div");
+  meta.className = "tarjeta-meta";
+  if (tarea.fecha_limite) {
+    const span = document.createElement("span");
+    span.textContent = "📅 " + formatearFecha(tarea.fecha_limite);
+    if (estaVencida(tarea)) span.classList.add("fecha-vencida");
+    meta.appendChild(span);
+  }
+  if (tarea.etiqueta) {
+    const span = document.createElement("span");
+    span.className = "etiqueta-chip";
+    span.textContent = tarea.etiqueta;
+    meta.appendChild(span);
+  }
+  if (tarea.estado === "hecha" && tarea.resultado_delegacion) {
+    const span = document.createElement("span");
+    span.className = "badge-resultado " + (tarea.resultado_delegacion === "completada" ? "completada" : "no-completada");
+    span.textContent = tarea.resultado_delegacion === "completada" ? "✅ Completada" : "⚠️ No completada";
+    meta.appendChild(span);
+  }
+  div.appendChild(meta);
+
+  div.addEventListener("click", () => abrirModalTicket(tarea.id));
+  return div;
+}
+
+// ============================================================
+// Modal de detalle de ticket (ayudante)
+// ============================================================
+function abrirModalTicket(id) {
+  const tarea = TICKETS.find((t) => t.id === id);
+  if (!tarea) return;
+  TICKET_ACTUAL = id;
+
+  document.getElementById("titulo-ticket").textContent = tarea.titulo;
+  document.getElementById("descripcion-ticket").textContent = tarea.descripcion || "Sin descripción.";
+
+  const meta = document.getElementById("meta-ticket");
+  meta.innerHTML = "";
+  if (tarea.fecha_limite) {
+    const span = document.createElement("span");
+    span.textContent = "📅 " + formatearFecha(tarea.fecha_limite);
+    if (estaVencida(tarea)) span.classList.add("fecha-vencida");
+    meta.appendChild(span);
+  }
+  if (tarea.etiqueta) {
+    const span = document.createElement("span");
+    span.className = "etiqueta-chip";
+    span.textContent = tarea.etiqueta;
+    meta.appendChild(span);
+  }
+
+  renderEstadoDelegacionEl(document.getElementById("resultado-ticket"), tarea);
+
+  const pendiente = tarea.estado !== "hecha";
+  document.getElementById("acciones-cierre-ticket").hidden = !pendiente;
+  document.getElementById("bloque-motivo").hidden = true;
+  document.getElementById("campo-motivo-cierre").value = "";
+  document.getElementById("error-ticket").hidden = true;
+
+  renderComentarios(document.getElementById("lista-comentarios-ticket"), tarea.comentarios || []);
+  document.getElementById("campo-nuevo-comentario-ticket").value = "";
+
+  document.getElementById("modal-ticket").hidden = false;
+}
+
+function cerrarModalTicket() {
+  document.getElementById("modal-ticket").hidden = true;
+  TICKET_ACTUAL = null;
+}
+
+function mostrarBloqueMotivo() {
+  document.getElementById("bloque-motivo").hidden = false;
+  document.getElementById("campo-motivo-cierre").focus();
+}
+
+function ocultarBloqueMotivo() {
+  document.getElementById("bloque-motivo").hidden = true;
+  document.getElementById("campo-motivo-cierre").value = "";
+}
+
+async function marcarTicketCompletada() {
+  if (!TICKET_ACTUAL) return;
+  await cerrarTicketConResultado("completada", "");
+}
+
+async function confirmarTicketNoCompletada() {
+  const motivo = document.getElementById("campo-motivo-cierre").value.trim();
+  const errorEl = document.getElementById("error-ticket");
+  if (!motivo) {
+    errorEl.textContent = "Debes indicar el motivo.";
+    errorEl.hidden = false;
+    return;
+  }
+  await cerrarTicketConResultado("no_completada", motivo);
+}
+
+async function cerrarTicketConResultado(resultado, motivo) {
+  const errorEl = document.getElementById("error-ticket");
+  errorEl.hidden = true;
+  try {
+    await llamarApi("cerrar_ticket", { id: TICKET_ACTUAL, resultado, motivo });
+    cerrarModalTicket();
+    await cargarTicketsAyudante();
+    mostrarToast("Ticket actualizado");
+  } catch (err) {
+    errorEl.textContent = "No se pudo actualizar: " + err.message;
+    errorEl.hidden = false;
+  }
+}
+
+async function enviarComentarioTicket() {
+  if (!TICKET_ACTUAL) return;
+  const textarea = document.getElementById("campo-nuevo-comentario-ticket");
+  const texto = textarea.value.trim();
+  if (!texto) return;
+  try {
+    await llamarApi("agregar_comentario", { tarea_id: TICKET_ACTUAL, texto });
+    textarea.value = "";
+    await cargarTicketsAyudante();
+    const tarea = TICKETS.find((t) => t.id === TICKET_ACTUAL);
+    if (tarea) renderComentarios(document.getElementById("lista-comentarios-ticket"), tarea.comentarios || []);
+    mostrarToast("Comentario agregado");
+  } catch (err) {
+    mostrarToast("No se pudo comentar: " + err.message);
   }
 }
 
@@ -404,9 +714,19 @@ function inicializarEventos() {
   document.getElementById("btn-cancelar-modal").addEventListener("click", cerrarModal);
   document.getElementById("btn-guardar-tarea").addEventListener("click", guardarTarea);
   document.getElementById("btn-eliminar-tarea").addEventListener("click", eliminarTareaActual);
+  document.getElementById("btn-enviar-comentario").addEventListener("click", enviarComentarioDueno);
 
   document.getElementById("filtro-texto").addEventListener("input", renderMatriz);
   document.getElementById("filtro-estado").addEventListener("change", renderMatriz);
+
+  document.getElementById("btn-salir-ayudante").addEventListener("click", salir);
+  document.getElementById("filtro-estado-ayudante").addEventListener("change", renderTicketsAyudante);
+  document.getElementById("btn-cerrar-modal-ticket").addEventListener("click", cerrarModalTicket);
+  document.getElementById("btn-ticket-completada").addEventListener("click", marcarTicketCompletada);
+  document.getElementById("btn-ticket-no-completada").addEventListener("click", mostrarBloqueMotivo);
+  document.getElementById("btn-cancelar-motivo").addEventListener("click", ocultarBloqueMotivo);
+  document.getElementById("btn-confirmar-no-completada").addEventListener("click", confirmarTicketNoCompletada);
+  document.getElementById("btn-enviar-comentario-ticket").addEventListener("click", enviarComentarioTicket);
 
   inicializarDragAndDrop();
 }
@@ -416,8 +736,10 @@ async function iniciar() {
   const pinGuardado = localStorage.getItem(PIN_KEY);
   if (pinGuardado) {
     try {
-      await llamarApi("verificar_pin");
-      await iniciarApp();
+      const data = await llamarApi("verificar_pin");
+      ROL = data.rol;
+      NOMBRE_USUARIO = data.nombre || null;
+      await iniciarSegunRol();
       return;
     } catch (err) {
       localStorage.removeItem(PIN_KEY);
