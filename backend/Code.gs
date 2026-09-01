@@ -96,6 +96,18 @@ function doPost(e) {
         requiereDueno(usuario);
         respuesta = accionListarAyudantes();
         break;
+      case "listar_ayudantes_admin":
+        requiereDueno(usuario);
+        respuesta = accionListarAyudantesAdmin();
+        break;
+      case "crear_ayudante":
+        requiereDueno(usuario);
+        respuesta = accionCrearAyudante(body.ayudante);
+        break;
+      case "actualizar_ayudante":
+        requiereDueno(usuario);
+        respuesta = accionActualizarAyudante(body.nombre, body.cambios);
+        break;
       case "listar_asignadas":
         requiereAyudante(usuario);
         respuesta = accionListarAsignadas(usuario.nombre);
@@ -295,6 +307,159 @@ function accionListarAyudantes() {
     if (nombre && activo) ayudantes.push({ nombre });
   }
   return { ok: true, ayudantes };
+}
+
+// Como accionListarAyudantes(), pero incluye inactivos y el PIN — solo para
+// la pantalla de gestión de ayudantes del dueño (no se usa en el selector
+// "Asignar a", que solo debe mostrar gente activa).
+function accionListarAyudantesAdmin() {
+  const hoja = obtenerHojaAyudantes();
+  const datos = hoja.getDataRange().getValues();
+  const ayudantes = [];
+  for (let i = 1; i < datos.length; i++) {
+    const fila = datos[i];
+    const nombre = comoTexto(fila[COL_AYUDANTES.nombre - 1]);
+    if (!nombre) continue;
+    ayudantes.push({
+      nombre,
+      pin: comoTexto(fila[COL_AYUDANTES.pin - 1]),
+      activo: !!fila[COL_AYUDANTES.activo - 1],
+      fecha_creacion: comoTexto(fila[COL_AYUDANTES.fecha_creacion - 1]),
+    });
+  }
+  return { ok: true, ayudantes };
+}
+
+function buscarFilaAyudantePorNombre(hoja, nombre) {
+  const datos = hoja.getDataRange().getValues();
+  const buscado = normalizarNombre(nombre);
+  for (let i = 1; i < datos.length; i++) {
+    const actual = normalizarNombre(comoTexto(datos[i][COL_AYUDANTES.nombre - 1]));
+    if (actual && actual === buscado) {
+      return { numeroFila: i + 1, valores: datos[i] };
+    }
+  }
+  return null;
+}
+
+// Evita que dos ayudantes (o un ayudante y el dueño) compartan PIN, lo que
+// dejaría a uno de los dos sin poder entrar (identificarUsuario se queda
+// con el primer PIN que coincida). filaExcluir es la fila que no cuenta
+// como colisión consigo misma al editar.
+function pinAyudanteEnUso(hoja, pin, filaExcluir) {
+  const datos = hoja.getDataRange().getValues();
+  for (let i = 1; i < datos.length; i++) {
+    if (filaExcluir && i + 1 === filaExcluir) continue;
+    const pinFila = comoTexto(datos[i][COL_AYUDANTES.pin - 1]);
+    if (pinFila && pinFila === String(pin)) return true;
+  }
+  return false;
+}
+
+function pinChocaConDueno(pin) {
+  const hashGuardado = PropertiesService.getScriptProperties().getProperty("PIN_HASH");
+  return !!hashGuardado && hashPin(pin) === hashGuardado;
+}
+
+function accionCrearAyudante(datosEntrada) {
+  const nombre = String((datosEntrada && datosEntrada.nombre) || "").trim();
+  const pin = String((datosEntrada && datosEntrada.pin) || "").trim();
+  if (!nombre) throw new Error("El nombre es obligatorio");
+  if (!pin) throw new Error("El PIN es obligatorio");
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const hoja = obtenerHojaAyudantes();
+    if (buscarFilaAyudantePorNombre(hoja, nombre)) {
+      throw new Error("Ya existe un ayudante con ese nombre");
+    }
+    if (pinChocaConDueno(pin)) {
+      throw new Error("Ese PIN ya es el tuyo (dueño) — elige otro para el ayudante");
+    }
+    if (pinAyudanteEnUso(hoja, pin, null)) {
+      throw new Error("Ese PIN ya lo usa otro ayudante");
+    }
+    const activo = datosEntrada.activo === undefined ? true : !!datosEntrada.activo;
+    const fechaCreacion = nowISO();
+    hoja.appendRow([nombre, pin, activo, fechaCreacion]);
+    return { ok: true, ayudante: { nombre, pin, activo, fecha_creacion: fechaCreacion } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function accionActualizarAyudante(nombreOriginal, cambiosEntrada) {
+  if (!nombreOriginal) throw new Error("Falta el nombre del ayudante a editar");
+  const cambios = cambiosEntrada || {};
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const hoja = obtenerHojaAyudantes();
+    const encontrada = buscarFilaAyudantePorNombre(hoja, nombreOriginal);
+    if (!encontrada) throw new Error("Ayudante no encontrado");
+
+    let nuevoNombre = String(nombreOriginal).trim();
+    if (cambios.nombre !== undefined) {
+      const candidato = String(cambios.nombre).trim();
+      if (!candidato) throw new Error("El nombre no puede quedar vacío");
+      if (
+        normalizarNombre(candidato) !== normalizarNombre(nombreOriginal) &&
+        buscarFilaAyudantePorNombre(hoja, candidato)
+      ) {
+        throw new Error("Ya existe otro ayudante con ese nombre");
+      }
+      nuevoNombre = candidato;
+    }
+
+    let nuevoPin = comoTexto(encontrada.valores[COL_AYUDANTES.pin - 1]);
+    if (cambios.pin !== undefined) {
+      const candidatoPin = String(cambios.pin).trim();
+      if (!candidatoPin) throw new Error("El PIN no puede quedar vacío");
+      if (candidatoPin !== nuevoPin) {
+        if (pinChocaConDueno(candidatoPin)) {
+          throw new Error("Ese PIN ya es el tuyo (dueño) — elige otro para el ayudante");
+        }
+        if (pinAyudanteEnUso(hoja, candidatoPin, encontrada.numeroFila)) {
+          throw new Error("Ese PIN ya lo usa otro ayudante");
+        }
+      }
+      nuevoPin = candidatoPin;
+    }
+
+    const nuevoActivo = cambios.activo !== undefined ? !!cambios.activo : !!encontrada.valores[COL_AYUDANTES.activo - 1];
+    const fechaCreacion = comoTexto(encontrada.valores[COL_AYUDANTES.fecha_creacion - 1]);
+
+    hoja.getRange(encontrada.numeroFila, 1, 1, ENCABEZADOS_AYUDANTES.length)
+      .setValues([[nuevoNombre, nuevoPin, nuevoActivo, fechaCreacion]]);
+
+    if (normalizarNombre(nuevoNombre) !== normalizarNombre(nombreOriginal)) {
+      renombrarAsignacionesTareas(nombreOriginal, nuevoNombre);
+    }
+
+    return {
+      ok: true,
+      ayudante: { nombre: nuevoNombre, pin: nuevoPin, activo: nuevoActivo, fecha_creacion: fechaCreacion },
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Si el dueño le cambia el nombre a un ayudante, las tareas que ya tenía
+// asignadas (columna asignado_a en "Tareas") se actualizan para seguir
+// apuntando a él bajo el nombre nuevo — si no, quedarían huérfanas.
+function renombrarAsignacionesTareas(nombreViejo, nombreNuevo) {
+  const hoja = obtenerHoja();
+  const datos = hoja.getDataRange().getValues();
+  const buscado = normalizarNombre(nombreViejo);
+  for (let i = 1; i < datos.length; i++) {
+    const actual = normalizarNombre(comoTexto(datos[i][COL.asignado_a - 1]));
+    if (actual && actual === buscado) {
+      hoja.getRange(i + 1, COL.asignado_a).setValue(nombreNuevo);
+    }
+  }
 }
 
 // ============================================================

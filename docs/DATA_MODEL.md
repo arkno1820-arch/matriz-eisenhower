@@ -116,7 +116,10 @@ frontend nunca decide qué le corresponde ver a cada quien.
 | `actualizar` | dueño | `{ pin, id, cambios: {...} }` | `{ ok, tarea }` |
 | `completar` | dueño | `{ pin, id }` | `{ ok, tarea, generada }` (genera la siguiente instancia si es recurrente) |
 | `eliminar` | dueño | `{ pin, id }` | `{ ok }` |
-| `listar_ayudantes` | dueño | `{ pin }` | `{ ok, ayudantes: [{nombre}] }` (solo los `activo=TRUE`) |
+| `listar_ayudantes` | dueño | `{ pin }` | `{ ok, ayudantes: [{nombre}] }` (solo los `activo=TRUE`, para el selector "Asignar a") |
+| `listar_ayudantes_admin` | dueño | `{ pin }` | `{ ok, ayudantes: [{nombre, pin, activo, fecha_creacion}] }` (todos, activos e inactivos, para el panel "Gestionar ayudantes") |
+| `crear_ayudante` | dueño | `{ pin, ayudante: { nombre, pin, activo? } }` | `{ ok, ayudante }` (nombre y PIN únicos; error si el nombre ya existe o el PIN choca con otro ayudante o con el dueño) |
+| `actualizar_ayudante` | dueño | `{ pin, nombre, cambios: { nombre?, pin?, activo? } }` | `{ ok, ayudante }` (`nombre` identifica al ayudante a editar; si `cambios.nombre` cambia, se actualizan también las tareas que tenía asignadas) |
 | `listar_asignadas` | ayudante | `{ pin }` | `{ ok, tareas: [...] }` (solo las suyas, con `comentarios` embebidos) |
 | `cerrar_ticket` | ayudante | `{ pin, id, resultado: "completada"\|"no_completada", motivo? }` | `{ ok, tarea }` (`motivo` obligatorio si `no_completada`; dispara el correo al dueño) |
 | `agregar_comentario` | ambos | `{ pin, tarea_id, texto }` | `{ ok, comentario }` |

@@ -105,17 +105,28 @@ registrado en la app.
    **"Comentarios"**. Si no aparecen todavía, puedes forzar su creación
    ejecutando una vez la función `doGet` desde el editor de Apps Script, o
    simplemente abriendo la app.
-2. Ve a la hoja **"Ayudantes"** y agrega una fila por cada persona:
-   - `nombre`: cómo quieres que aparezca (ej. "Juan Pérez"). Este nombre es
-     la clave — es el mismo texto que vas a usar para asignarle tareas.
-   - `pin`: el PIN que le vas a dar a esa persona (tú lo eliges y se lo
-     compartes por fuera de la app — WhatsApp, en persona, etc.). Los PIN de
-     ayudantes se guardan en texto plano en esta hoja, así que no la
-     compartas con nadie: es la única forma práctica de gestionar 16+
-     personas manualmente.
-   - `activo`: `TRUE` para que pueda entrar, `FALSE` para desactivarlo sin
-     perder su historial de tareas.
-   - `fecha_creacion`: opcional, solo para tu referencia.
+2. Agrega cada ayudante de una de estas dos formas (dan exactamente el
+   mismo resultado, usa la que te resulte más cómoda):
+   - **Desde la app** (más simple): entra con tu PIN de dueño y toca el
+     botón **"👥 Ayudantes"** arriba. Ahí puedes agregar uno nuevo
+     (nombre + PIN), y en la misma lista editar el nombre o el PIN de
+     cualquiera con solo escribir encima, o desmarcar "Activo" para
+     desactivarlo sin perder su historial de tareas.
+   - **Editando la Sheet directamente**: abre la pestaña **"Ayudantes"** y
+     agrega una fila por cada persona:
+     - `nombre`: cómo quieres que aparezca (ej. "Juan Pérez"). Este nombre
+       es la clave — es el mismo texto que vas a usar para asignarle
+       tareas.
+     - `pin`: el PIN que le vas a dar a esa persona.
+     - `activo`: `TRUE` para que pueda entrar, `FALSE` para desactivarlo
+       sin perder su historial.
+     - `fecha_creacion`: opcional, solo para tu referencia.
+
+   En cualquiera de los dos casos, el PIN que le asignes se lo compartes tú
+   por fuera de la app (WhatsApp, en persona, etc.) — y en cualquiera de
+   los dos casos los PIN de ayudantes quedan guardados en texto plano en
+   esa hoja, así que no la compartas con nadie: es la única forma práctica
+   de gestionar 16+ personas.
 3. Comparte con esa persona la misma URL de GitHub Pages y su PIN. Al entrar
    con su PIN, la app la reconoce automáticamente como ayudante y le muestra
    su propia lista de tareas — nunca la matriz completa ni las tareas de

@@ -10,6 +10,7 @@ let GRAFICO = null;
 let ROL = null; // "dueño" | "ayudante"
 let NOMBRE_USUARIO = null; // solo si ROL === "ayudante"
 let AYUDANTES = []; // [{nombre}], solo se usa en la vista de dueño
+let AYUDANTES_ADMIN = []; // [{nombre,pin,activo,fecha_creacion}], panel "Gestionar ayudantes"
 let TICKETS = []; // tareas asignadas, solo se usa en la vista de ayudante
 let TICKET_ACTUAL = null; // id del ticket abierto en el modal de ayudante
 
@@ -164,6 +165,137 @@ function renderOpcionesAyudantes() {
     select.appendChild(opt);
   });
   select.value = actual;
+}
+
+// ============================================================
+// Panel "Gestionar ayudantes" (dueño)
+// ============================================================
+async function abrirModalAyudantes() {
+  document.getElementById("error-ayudantes").hidden = true;
+  document.getElementById("nuevo-ayudante-nombre").value = "";
+  document.getElementById("nuevo-ayudante-pin").value = "";
+  document.getElementById("modal-ayudantes").hidden = false;
+  await cargarAyudantesAdmin();
+}
+
+function cerrarModalAyudantes() {
+  document.getElementById("modal-ayudantes").hidden = true;
+}
+
+async function cargarAyudantesAdmin() {
+  try {
+    const data = await llamarApi("listar_ayudantes_admin");
+    AYUDANTES_ADMIN = data.ayudantes || [];
+    renderListaAyudantesAdmin();
+  } catch (err) {
+    mostrarToast("No se pudo cargar la lista de ayudantes: " + err.message);
+  }
+}
+
+function renderListaAyudantesAdmin() {
+  const contenedor = document.getElementById("lista-ayudantes-admin");
+  contenedor.innerHTML = "";
+  if (AYUDANTES_ADMIN.length === 0) {
+    const vacio = document.createElement("p");
+    vacio.className = "sin-comentarios";
+    vacio.textContent = "Todavía no agregas ningún ayudante.";
+    contenedor.appendChild(vacio);
+    return;
+  }
+  AYUDANTES_ADMIN.forEach((a) => contenedor.appendChild(crearFilaAyudanteAdmin(a)));
+}
+
+function crearFilaAyudanteAdmin(ayudante) {
+  const div = document.createElement("div");
+  div.className = "fila-ayudante-admin" + (ayudante.activo ? "" : " inactivo");
+  div.dataset.nombreOriginal = ayudante.nombre;
+
+  const inputNombre = document.createElement("input");
+  inputNombre.type = "text";
+  inputNombre.value = ayudante.nombre;
+  inputNombre.maxLength = 60;
+  inputNombre.title = "Nombre";
+
+  const inputPin = document.createElement("input");
+  inputPin.type = "text";
+  inputPin.value = ayudante.pin;
+  inputPin.maxLength = 20;
+  inputPin.title = "PIN";
+
+  const labelActivo = document.createElement("label");
+  labelActivo.className = "checkbox-activo";
+  const checkActivo = document.createElement("input");
+  checkActivo.type = "checkbox";
+  checkActivo.checked = !!ayudante.activo;
+  labelActivo.appendChild(checkActivo);
+  labelActivo.appendChild(document.createTextNode("Activo"));
+
+  inputNombre.addEventListener("blur", () => {
+    const nuevo = inputNombre.value.trim();
+    if (nuevo && nuevo !== div.dataset.nombreOriginal) {
+      guardarCambiosAyudante(div.dataset.nombreOriginal, { nombre: nuevo });
+    } else {
+      inputNombre.value = div.dataset.nombreOriginal;
+    }
+  });
+  inputPin.addEventListener("blur", () => {
+    const nuevo = inputPin.value.trim();
+    if (nuevo && nuevo !== ayudante.pin) {
+      guardarCambiosAyudante(div.dataset.nombreOriginal, { pin: nuevo });
+    } else {
+      inputPin.value = ayudante.pin;
+    }
+  });
+  checkActivo.addEventListener("change", () => {
+    guardarCambiosAyudante(div.dataset.nombreOriginal, { activo: checkActivo.checked });
+  });
+
+  div.appendChild(inputNombre);
+  div.appendChild(inputPin);
+  div.appendChild(labelActivo);
+  return div;
+}
+
+async function guardarCambiosAyudante(nombreOriginal, cambios) {
+  const errorEl = document.getElementById("error-ayudantes");
+  errorEl.hidden = true;
+  try {
+    await llamarApi("actualizar_ayudante", { nombre: nombreOriginal, cambios });
+    await cargarAyudantesAdmin();
+    await cargarAyudantes();
+    await cargarTareas();
+    mostrarToast("Ayudante actualizado");
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.hidden = false;
+    await cargarAyudantesAdmin();
+  }
+}
+
+async function agregarAyudanteNuevo() {
+  const nombreInput = document.getElementById("nuevo-ayudante-nombre");
+  const pinInput = document.getElementById("nuevo-ayudante-pin");
+  const errorEl = document.getElementById("error-ayudantes");
+  errorEl.hidden = true;
+  const nombre = nombreInput.value.trim();
+  const pin = pinInput.value.trim();
+  if (!nombre || !pin) {
+    errorEl.textContent = "Nombre y PIN son obligatorios.";
+    errorEl.hidden = false;
+    return;
+  }
+  try {
+    await llamarApi("crear_ayudante", { ayudante: { nombre, pin, activo: true } });
+    nombreInput.value = "";
+    pinInput.value = "";
+    await cargarAyudantesAdmin();
+    await cargarAyudantes();
+    mostrarToast("Ayudante agregado");
+    nombreInput.focus();
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.hidden = false;
+  }
 }
 
 function tareasFiltradas() {
@@ -715,6 +847,9 @@ function inicializarEventos() {
   document.getElementById("btn-guardar-tarea").addEventListener("click", guardarTarea);
   document.getElementById("btn-eliminar-tarea").addEventListener("click", eliminarTareaActual);
   document.getElementById("btn-enviar-comentario").addEventListener("click", enviarComentarioDueno);
+  document.getElementById("btn-gestionar-ayudantes").addEventListener("click", abrirModalAyudantes);
+  document.getElementById("btn-cerrar-modal-ayudantes").addEventListener("click", cerrarModalAyudantes);
+  document.getElementById("btn-agregar-ayudante").addEventListener("click", agregarAyudanteNuevo);
 
   document.getElementById("filtro-texto").addEventListener("input", renderMatriz);
   document.getElementById("filtro-estado").addEventListener("change", renderMatriz);

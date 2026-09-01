@@ -24,6 +24,7 @@
     <h1>Matriz de Eisenhower</h1>
     <div class="acciones-encabezado">
       <button id="btn-nueva-tarea" class="btn btn-primario">+ Nueva tarea</button>
+      <button id="btn-gestionar-ayudantes" class="btn btn-secundario">👥 Ayudantes</button>
       <button id="btn-salir" class="btn btn-secundario" title="Cerrar sesión">Salir</button>
     </div>
   </header>
@@ -121,6 +122,28 @@
       </div>
     </div>
     <p id="error-modal" class="mensaje-error" hidden></p>
+  </div>
+</div>
+
+<!-- Modal de gestión de ayudantes (dueño) -->
+<div id="modal-ayudantes" class="pantalla-overlay" hidden>
+  <div class="tarjeta-modal">
+    <h2>Gestionar ayudantes</h2>
+
+    <div class="fila-nuevo-ayudante">
+      <input type="text" id="nuevo-ayudante-nombre" placeholder="Nombre" maxlength="60">
+      <input type="text" id="nuevo-ayudante-pin" placeholder="PIN" maxlength="20">
+      <button id="btn-agregar-ayudante" class="btn btn-primario">+ Agregar</button>
+    </div>
+    <p id="error-ayudantes" class="mensaje-error" hidden></p>
+
+    <div id="lista-ayudantes-admin" class="lista-ayudantes-admin"></div>
+
+    <div class="acciones-modal">
+      <div class="acciones-modal-derecha">
+        <button id="btn-cerrar-modal-ayudantes" class="btn btn-secundario">Cerrar</button>
+      </div>
+    </div>
   </div>
 </div>
 

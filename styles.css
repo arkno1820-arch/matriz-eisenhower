@@ -340,6 +340,62 @@ input, textarea, select, button {
   margin-top: 8px;
 }
 
+.fila-nuevo-ayudante {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.fila-nuevo-ayudante input {
+  flex: 1;
+  min-width: 100px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-borde);
+}
+
+.lista-ayudantes-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  margin-bottom: 8px;
+}
+
+.fila-ayudante-admin {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--color-fondo);
+  border: 1px solid var(--color-borde);
+  border-radius: 8px;
+  padding: 8px 10px;
+  flex-wrap: wrap;
+}
+.fila-ayudante-admin input[type="text"] {
+  flex: 1;
+  min-width: 90px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-borde);
+}
+.fila-ayudante-admin .checkbox-activo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--color-texto-suave);
+  white-space: nowrap;
+}
+.fila-ayudante-admin .checkbox-activo input {
+  width: 18px;
+  height: 18px;
+}
+.fila-ayudante-admin.inactivo {
+  opacity: 0.55;
+}
+
 .subtitulo-nombre {
   font-size: 0.85rem;
   font-weight: 400;
