@@ -88,6 +88,11 @@ async function llamarApi(accion, datos = {}) {
 // ============================================================
 // Pantalla de PIN
 // ============================================================
+// El servidor avisa con este texto cuando hay demasiados intentos fallidos.
+function esBloqueo(err) {
+  return String(err.message).startsWith("Demasiados intentos");
+}
+
 async function intentarEntrar() {
   const input = document.getElementById("input-pin");
   const errorEl = document.getElementById("error-pin");
@@ -102,7 +107,7 @@ async function intentarEntrar() {
     await iniciarSegunRol();
   } catch (err) {
     localStorage.removeItem(PIN_KEY);
-    errorEl.textContent = "PIN incorrecto o no se pudo conectar con el servidor.";
+    errorEl.textContent = esBloqueo(err) ? err.message : "PIN incorrecto o no se pudo conectar con el servidor.";
     errorEl.hidden = false;
   }
 }
@@ -877,7 +882,14 @@ async function iniciar() {
       await iniciarSegunRol();
       return;
     } catch (err) {
-      localStorage.removeItem(PIN_KEY);
+      if (esBloqueo(err)) {
+        // El PIN guardado puede ser correcto: no se borra, solo se avisa.
+        const errorEl = document.getElementById("error-pin");
+        errorEl.textContent = err.message;
+        errorEl.hidden = false;
+      } else {
+        localStorage.removeItem(PIN_KEY);
+      }
     }
   }
   document.getElementById("pantalla-pin").hidden = false;

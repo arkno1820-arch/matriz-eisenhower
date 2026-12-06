@@ -4,8 +4,9 @@
  * y se publica como Web App (ver README.md para los pasos exactos).
  *
  * Antes de usar la app:
- *   1. Ejecuta configurarPin() una vez (edita el PIN adentro primero) — este es
- *      TU PIN, el de dueño.
+ *   1. Define TU PIN (el de dueño): en Configuración del proyecto > Propiedades
+ *      de la secuencia de comandos agrega PIN_NUEVO y luego ejecuta
+ *      configurarPin(). El PIN nunca se escribe en el código.
  *   2. (Opcional) Ejecuta configurarCorreoDestino() para elegir a qué correo
  *      llegan los recordatorios y los avisos de tickets cerrados.
  *   3. Crea un trigger de tiempo para enviarRecordatorios() (Triggers > Add Trigger,
@@ -13,6 +14,13 @@
  *   4. Para agregar ayudantes: abre la hoja "Ayudantes" (se crea sola la primera
  *      vez que uses la app) y agrega una fila por persona: nombre, PIN, activo=TRUE.
  */
+
+// Límite de intentos fallidos. Apps Script no entrega la IP del visitante, así
+// que el contador es uno solo para todos.
+const MAX_FALLOS = 10;
+const BLOQUEO_SEGUNDOS = 15 * 60;
+const CLAVE_FALLOS = "fallos_pin";
+const MENSAJE_BLOQUEO = "Demasiados intentos fallidos. Espera 15 minutos y vuelve a intentarlo.";
 
 const NOMBRE_HOJA = "Tareas";
 const ENCABEZADOS = [
@@ -39,13 +47,30 @@ const COL_COMENTARIOS = { id: 1, tarea_id: 2, autor: 3, texto: 4, fecha_creacion
 // ============================================================
 // Configuración inicial (ejecutar manualmente desde el editor)
 // ============================================================
+// Antes de ejecutar: Configuración del proyecto (⚙) > Propiedades de la
+// secuencia de comandos > agrega PIN_NUEVO con tu PIN y guarda. Esta función
+// guarda solo el hash y borra PIN_NUEVO.
 function configurarPin() {
-  const PIN = "1980"; // <-- edita SOLO este valor y luego ejecuta esta función una vez
-  if (!/^[0-9A-Za-z]{4,20}$/.test(PIN)) {
-    throw new Error("El PIN debe tener entre 4 y 20 caracteres (letras y/o números).");
+  const props = PropertiesService.getScriptProperties();
+  const pin = String(props.getProperty("PIN_NUEVO") || "").trim();
+  if (!pin) {
+    throw new Error("Falta la propiedad PIN_NUEVO (Configuración del proyecto > Propiedades de la secuencia de comandos).");
   }
-  PropertiesService.getScriptProperties().setProperty("PIN_HASH", hashPin(PIN));
+  if (!/^(?=.*[A-Za-z])(?=.*[0-9])[0-9A-Za-z]{8,20}$/.test(pin)) {
+    throw new Error("El PIN de dueño debe tener de 8 a 20 caracteres, con letras y números (sin espacios ni símbolos).");
+  }
+  if (pinAyudanteEnUso(obtenerHojaAyudantes(), pin, null)) {
+    throw new Error("Un ayudante ya usa ese PIN. Elige otro.");
+  }
+  props.setProperty("PIN_HASH", hashPin(pin));
+  props.deleteProperty("PIN_NUEVO");
+  desbloquearAcceso();
   Logger.log("PIN configurado correctamente.");
+}
+
+// Si los intentos fallidos dejaron bloqueados a los ayudantes, ejecuta esto.
+function desbloquearAcceso() {
+  CacheService.getScriptCache().remove(CLAVE_FALLOS);
 }
 
 function configurarCorreoDestino() {
@@ -149,16 +174,37 @@ function identificarUsuario(pin) {
   if (!hashGuardado) {
     throw new Error("El PIN no está configurado en el servidor. Ejecuta configurarPin() en el editor de Apps Script.");
   }
+  // Tu PIN se revisa antes del bloqueo: así nadie puede dejarte fuera de tu
+  // propia app a punta de intentos fallidos. Lo protege su largo (8 o más).
   if (hashPin(pin) === hashGuardado) {
     return { rol: "dueño" };
   }
+
+  if (accesoBloqueado()) throw new Error(MENSAJE_BLOQUEO);
 
   const ayudante = buscarAyudantePorPin(pin);
   if (ayudante) {
     return { rol: "ayudante", nombre: ayudante.nombre };
   }
 
+  registrarIntentoFallido();
   throw new Error("PIN incorrecto");
+}
+
+function accesoBloqueado() {
+  return Number(CacheService.getScriptCache().get(CLAVE_FALLOS) || 0) >= MAX_FALLOS;
+}
+
+function registrarIntentoFallido() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const cache = CacheService.getScriptCache();
+    const fallos = Number(cache.get(CLAVE_FALLOS) || 0) + 1;
+    cache.put(CLAVE_FALLOS, String(fallos), BLOQUEO_SEGUNDOS);
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function requiereDueno(usuario) {

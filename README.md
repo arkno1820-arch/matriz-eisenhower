@@ -27,14 +27,15 @@ para que GitHub Pages los pueda servir directo desde `/ (root)`.
 2. Menú **Extensiones → Apps Script**. Se abre el editor.
 3. Borra el contenido de `Code.gs` que viene por defecto y pega el contenido
    completo de `backend/Code.gs` de este proyecto.
-4. Arriba de todo en el archivo, en la función `configurarPin()`, reemplaza
-   `"CAMBIA_ESTE_PIN"` por el PIN que quieras usar (ej: `"4817"`).
-5. En la barra de funciones (arriba del editor) selecciona `configurarPin` y
-   presiona **Ejecutar** (▶). La primera vez te va a pedir autorizar permisos
-   — acéptalos (es tu propio script, sobre tu propia cuenta).
-6. Después de ejecutarla una vez puedes borrar el PIN en texto plano de esa
-   función si quieres (ya quedó guardado, hasheado, en las propiedades del
-   script — no en la hoja).
+4. En el editor, abre **Configuración del proyecto** (⚙) → **Propiedades de la
+   secuencia de comandos** → agrega la propiedad `PIN_NUEVO` con tu PIN de
+   dueño (8 a 20 caracteres, con letras y números) y guarda. El PIN **no se
+   escribe en el código**.
+5. Vuelve al editor, selecciona `configurarPin` y presiona **Ejecutar** (▶).
+   La primera vez te va a pedir autorizar permisos — acéptalos (es tu propio
+   script, sobre tu propia cuenta).
+6. La función guarda solo el hash del PIN (`PIN_HASH`) y borra `PIN_NUEVO`.
+   Para cambiar el PIN más adelante, repite los pasos 4 y 5.
 7. (Opcional) Si quieres que los recordatorios lleguen a un correo distinto
    al de tu cuenta de Google, edita `configurarCorreoDestino()` con ese
    correo y ejecútala también una vez.
@@ -152,6 +153,11 @@ las tareas que ya cerró quedan intactas para tu historial.
   vea o edite tus datos), no cifrado de nivel bancario — cualquiera con el
   PIN y la URL tiene acceso completo. Lo mismo aplica a los PIN de
   ayudantes: protegen contra acceso casual, no son seguridad bancaria.
+- Después de 10 intentos fallidos el backend rechaza durante 15 minutos todo
+  PIN que no sea el del dueño (incluidos los de ayudantes correctos). El
+  contador es global porque Apps Script no entrega la IP del visitante. Para
+  liberarlo antes, ejecuta `desbloquearAcceso()` desde el editor.
+- Usa PIN de ayudantes de 6 caracteres o más.
 - Google Sheets tiene límites de cuota (Apps Script permite ~20,000
   requests/día en cuenta gratuita), más que suficiente para uso personal y
   un grupo de ~16 ayudantes.

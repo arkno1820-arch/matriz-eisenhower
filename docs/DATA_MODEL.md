@@ -95,6 +95,9 @@ PIN, revisa en este orden:
    tareas asignadas (aquellas cuyo `asignado_a` coincide con ese nombre).
 3. Si no coincide con ninguno → `PIN incorrecto`.
 
+Límite de intentos: tras 10 PIN equivocados, durante 15 minutos se rechaza todo
+PIN que no sea el del dueño (contador global en `CacheService`).
+
 El rol y el nombre se devuelven en la respuesta de `verificar_pin` y el
 frontend decide qué pantalla mostrar (matriz completa vs. lista de tickets).
 Es protección básica contra acceso casual a la URL del Web App, no
